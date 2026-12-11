@@ -28,6 +28,7 @@ COMMANDS = {
     'audit': 'line', 'event': 'line position:i', 'lines': 'after limit:i', 'movement': 'line trial first:i last:i',
     'page-check': 'line after:i limit:i', 'independence': 'line trial', 'source': 'line trial digest',
     'pending': 'line', 'verify-delivery': 'line job file', 'verify-layout': 'line file', 'seat-changes': 'line role',
+    'replay': '',
 }
 OPTIONS = dict(after='', limit=20, start=0, host='127.0.0.1', port=22650, rows=128, runs=12, seed=1606, cases=50, policy=None)
 
@@ -66,6 +67,9 @@ def dispatch(args):
         return fuzz(args.seed, args.cases)
     if command == 'serve':
         return serve(args.host, args.port, args.db)
+    if command == 'replay':
+        from .replay import run_replay
+        return run_replay(args.db)
     ordered = [column.partition(':')[0] for column in COMMANDS[command].split()]
     values = [decode_file(args.file) if key == 'file' else getattr(args, key) for key in ordered]
     with Desk(args.db) as desk:

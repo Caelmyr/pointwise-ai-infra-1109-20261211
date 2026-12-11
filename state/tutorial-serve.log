@@ -1,0 +1,5 @@
+127.0.0.1 - - [11/Dec/2026 03:05:27] "GET /healthz HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 03:05:27] "GET /healthz HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 03:05:27] "GET /result/wing/warmup HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 03:05:27] "GET /risk/wing/evening HTTP/1.1" 200 -
+127.0.0.1 - - [11/Dec/2026 03:05:27] "GET /rack/wing HTTP/1.1" 200 -

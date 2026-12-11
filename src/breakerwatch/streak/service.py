@@ -6,9 +6,19 @@ from ..contracts import Violation, bounded, digest
 from .ledger import count_summary, evidence_for, scan, threshold_margin, units
 
 
+def first_crossing(points, threshold):
+    """The first checkpoint whose exact risk units reach the boundary.
+
+    Crossing is an immutable historical fact: later passes may move the
+    current reading back below the boundary, but they never move this
+    position or its witness identity.
+    """
+    return next((point for point in points if point.exponent >= threshold), None)
+
+
 def trigger(points, threshold):
-    last = points[-1] if points else None
-    return last if last and last.exponent >= threshold else None
+    # Retained as the semantic entry point used by older callers.
+    return first_crossing(points, threshold)
 
 
 def qualification(profile, observations):
@@ -16,17 +26,23 @@ def qualification(profile, observations):
     points = list(scan(rows))
     last = points[-1] if points else None
     peak = max(chain((0,), (item.exponent for item in points)))
-    held = trigger(points, profile.hold_power)
-    crossing = held.sequence if held else None
+    crossing = first_crossing(points, profile.hold_power)
+    recovered = crossing is not None and (last is None or last.exponent < profile.hold_power)
     result = {'trial': profile.trial, 'profile': profile.key, 'evidence': evidence_for(profile, rows),
-              'trigger': crossing, 'witness': held.wire() if held else None,
-              'peak_units': units(peak), 'status': 'hold' if held else ('observing' if rows else 'no-evidence'),
+              'trigger': crossing.sequence if crossing else None,
+              'witness': crossing.wire() if crossing else None,
+              'crossed': crossing is not None,
+              'crossing_recovered': recovered,
+              'peak_units': units(peak), 'status': 'hold' if crossing else ('observing' if rows else 'no-evidence'),
               **count_summary(last, rows), **threshold_margin(profile, last)}
-    if held:
-        marker = {'profile': profile.key, 'through': crossing, 'ballots': [row.id for row in rows[:crossing]]}
+    if crossing:
+        marker = {'profile': profile.key, 'through': crossing.sequence,
+                  'ballots': [row.id for row in rows[:crossing.sequence]]}
         result['witness_id'] = digest('risk-crossing', marker)
+        result['crossing_marker'] = marker
     else:
         result['witness_id'] = None
+        result['crossing_marker'] = None
     return result
 
 

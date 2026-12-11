@@ -39,7 +39,63 @@ def compute(store, line, layout, key):
 
 
 def delivery_allowed(job, layout, store, line):
-    return job['run']['generation'] == job['generation']
+    allowed, _, _ = collection_decision(store, line, job, layout)
+    return allowed
+
+
+def collection_decision(store, line, job, layout):
+    """Independently decide whether a staged execution may make its first handoff.
+
+    The reader never trusts the risk branch: eligibility is reconstructed
+    from the immutable rack generations and the execution receipt. Two
+    conditions must hold:
+
+    * the seat bindings (seat identity, role and model revision) used by
+      the original execution are preserved in every rack generation that
+      followed it -- a real rearrangement (for example freeing the candidate
+      seat to run a reference live job) interrupts a waiting paired piece
+      forever, even if the final layout is restored identically;
+    * the active layout still routes the job's lane to the same model
+      roles that produced the receipt. A stopped candidate cannot deliver a
+      live answer merely because its seat was later restored for inspection.
+
+    Returns ``(allowed, reason, evidence)``; ``reason`` is ``None`` when the
+    result is qualified to leave the rack.
+    """
+    run = job.get('run') or {}
+    run_generation = run.get('generation', job.get('generation'))
+    produced = [{'seat': item['seat'], 'role': item['role'], 'revision': item['revision']}
+               for item in run.get('outputs', [])]
+    required = {item['seat']: {'role': item['role'], 'revision': item['revision']} for item in produced}
+
+    for generation in range(run_generation + 1, layout['generation'] + 1):
+        later = store.require(line, 'rack', f'gen-{generation:010}')
+        seats = {seat['seat']: seat for seat in later['seats']}
+        for seat_id, expected in required.items():
+            actual_seat = seats.get(seat_id)
+            actual = None if actual_seat is None else {
+                'role': actual_seat['role'], 'revision': actual_seat['revision']}
+            if actual != expected:
+                return False, 'seat-arrangement-interrupted', {
+                    'interrupted_generation': generation,
+                    'interrupting_order': later.get('order'),
+                    'seat': seat_id, 'expected': expected, 'actual': actual,
+                    'staged_generation': run_generation, 'active_generation': layout['generation']}
+
+    try:
+        routed = list(eligible(layout, job['work']['lane']))
+    except Violation as exc:
+        return False, 'lane-no-longer-routable', {
+            'lane': job['work']['lane'], 'detail': str(exc),
+            'active_policy': layout['policy'], 'active_generation': layout['generation'],
+            'produced_roles': [item['role'] for item in produced]}
+    if routed != [item['role'] for item in produced]:
+        return False, 'routing-role-change', {
+            'lane': job['work']['lane'], 'produced_roles': [item['role'] for item in produced],
+            'active_roles': routed, 'active_policy': layout['policy'],
+            'active_generation': layout['generation']}
+    return True, None, {'active_generation': layout['generation'],
+                        'routed_roles': routed, 'seats': produced}
 
 
 def collect(store, line, layout, key):
@@ -50,12 +106,15 @@ def collect(store, line, layout, key):
         raise Violation('job is not ready for collection')
     if not verify_execution(job['work'], job['run']):
         raise Violation('execution is not bound to this request')
-    if delivery_allowed(job, layout, store, line):
+    allowed, reason, gate_evidence = collection_decision(store, line, job, layout)
+    if allowed:
         item = signed_delivery(job['work'], job['run'])
         job.update(state='delivered', delivery=item)
         detail = {'job': key, 'delivery': item['delivery']}
     else:
-        detail = {'job': key, 'lost_generation': job['generation'], 'active_generation': layout['generation']}
+        detail = {'job': key, 'reason': reason,
+                  'lost_generation': job['generation'],
+                  'active_generation': layout['generation'], **gate_evidence}
         job.update(state='withdrawn', withdrawal=detail)
     store.replace(line, 'jobs', key, job)
     store.event(line, f"job-{job['state']}", detail)

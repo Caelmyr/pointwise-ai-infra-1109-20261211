@@ -10,6 +10,15 @@ from .topology import service as topology
 
 
 class Desk:
+    # The on-duty operator's responsible default for a witness-verified stop
+    # order: take the two-seat rack over onto two reference seats, keeping
+    # live business on the trusted reference revision and pulling the
+    # candidate out of live service. Paired inspection stays available only
+    # through an independently authorized practice order with
+    # --policy inspection; practice drills never replace this default.
+    RISK_DEFAULT_POLICY = 'fallback'
+    PRACTICE_DEFAULT_POLICY = 'fallback'
+
     def __init__(self, location):
         self.store = Store(location)
 
@@ -19,8 +28,10 @@ class Desk:
     def __exit__(self, *args):
         self.store.__exit__(*args)
 
-    def fallback_policy(self):
-        return 'fallback'
+    def default_policy(self, order):
+        if order['kind'] == 'risk':
+            return self.RISK_DEFAULT_POLICY
+        return self.PRACTICE_DEFAULT_POLICY
 
     def run(self, action, line=None, *args):
         writes = {'register', 'open', 'submit', 'order', 'hold', 'adopt', 'start', 'compute', 'collect', 'infer'}
@@ -86,7 +97,7 @@ class Desk:
             override = args[1] if len(args) > 1 else None
             if override is not None and order['kind'] != 'practice':
                 raise Violation('only a practice order accepts a placement override')
-            chosen = override if override is not None else self.fallback_policy()
+            chosen = override if override is not None else self.default_policy(order)
             return topology.adopt(store, spec, order, chosen)
         if action == 'orders':
             return notices.catalog(store, line, layout['order'], *args)
