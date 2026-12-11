@@ -1,0 +1,9 @@
+{
+  "trial": "evening",
+  "hold_power": 2,
+  "quota": 4,
+  "auditors": [
+    "desk-a",
+    "desk-b"
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "reviews": [
+    {
+      "sequence": 1,
+      "reviewer": "desk-a",
+      "outcome": "pass",
+      "source": "e59a962148151a18baa68db103e47b07bd2e951dcb509692baa51ea1d9a18071"
+    },
+    {
+      "sequence": 2,
+      "reviewer": "desk-b",
+      "outcome": "fail",
+      "source": "c8b75420d3c00655ec1bcabd5d1cb9ecef6bfbbdfd6d3b3229a1ff34dde20415"
+    },
+    {
+      "sequence": 3,
+      "reviewer": "desk-a",
+      "outcome": "pass",
+      "source": "111635862d9754abd01e3b7cc1ad92be9010e86a323c1dd66a5c25b275beb7b6"
+    },
+    {
+      "sequence": 4,
+      "reviewer": "desk-b",
+      "outcome": "pass",
+      "source": "0053c32e70e0b7d1c607845d88469e2ab3b76b451468600b94ec00b16d064116"
+    }
+  ]
+}
